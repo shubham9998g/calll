@@ -1,0 +1,39 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function getUserRole() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role;
+    }
+
+    function isSignedInAdmin() {
+      return request.auth != null && getUserRole() == 'ADMIN';
+    }
+
+    function isSignedInResponder() {
+      return request.auth != null && getUserRole() == 'RESPONDER';
+    }
+
+    match /users/{userId} {
+      allow read, create, update: if request.auth != null && request.auth.uid == userId;
+    }
+
+    match /settings/companyKnowledge {
+      allow read: if request.auth != null;
+      allow write: if isSignedInAdmin();
+    }
+
+    match /responderFeedback/{feedbackId} {
+      allow read, write: if isSignedInAdmin();
+      allow read: if isSignedInResponder() && resource.data.responderId == request.auth.uid;
+    }
+
+    match /callReports/{reportId} {
+      allow read, create, update, delete: if isSignedInAdmin();
+      allow read: if isSignedInResponder() && resource.data.agentId == request.auth.uid;
+      allow create: if isSignedInResponder() && request.resource.data.agentId == request.auth.uid;
+      allow update: if isSignedInResponder() && resource.data.agentId == request.auth.uid &&
+                        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['deletedByResponder', 'updatedAt']);
+    }
+  }
+}
